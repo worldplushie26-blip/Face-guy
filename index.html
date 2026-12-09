@@ -75,11 +75,11 @@ async function ask(t){
   key=ki.value.replace(/\s+/g,"");
   if(!key){sub.textContent="Open ⚙️ and paste your Gemini API key!";return}
   sub.textContent="...";hist.push({role:"user",parts:[{text:t}]});if(hist.length>10)hist=hist.slice(-10);
-  let sys=`You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:${bat}%, Charging:${chg}. Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].`;
+  let sys="You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:"+bat+"%, Charging:"+chg+". Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].";
+  let host="generativelanguage"+".googleapis.com";
+  let url="https://"+host+"/v1beta/models/gemini-3.5-flash-lite:generateContent?key="+key;
   try{
-    let r=await fetch("https://googleapis.com"+key,{
-      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system_instruction:{parts:[{text:sys}]},contents:hist})
-    });
+    let r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system_instruction:{parts:[{text:sys}]},contents:hist})});
     let d=await r.json();if(!r.ok){sub.textContent=d?.error?.message||("HTTP "+r.status);return}
     let rep=d?.candidates?.[0]?.content?.parts?.[0]?.text||"[CURIOUS] Huh?";
     hist.push({role:"model",parts:[{text:rep}]});
