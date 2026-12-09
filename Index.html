@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>:)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+body{background:#000;color:#fff;font-family:sans-serif;overflow:hidden}
+canvas{width:100vw;height:100vh;display:block}
+#sub{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);width:85vw;text-align:center;color:#9ef;font-size:1.2rem;pointer-events:none}
+#wake{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:9}
+#wakeBtn{background:#0ef;color:#000;border:0;border-radius:99px;padding:16px 38px;font-size:1.2rem;font-weight:700}
+#gear{position:fixed;bottom:16px;right:16px;z-index:8;width:42px;height:42px;border-radius:50%;background:#181c20;border:1px solid #333;color:#aaa;font-size:18px}
+#box{position:fixed;bottom:68px;right:16px;width:300px;background:#111;border:1px solid #333;border-radius:14px;padding:14px;display:none;flex-direction:column;gap:10px;z-index:8;font-size:.85rem}
+#box.open{display:flex}
+input{background:#222;border:1px solid #444;color:#fff;padding:8px;border-radius:8px;width:100%}
+.row{display:flex;justify-content:space-between;align-items:center}
+button.b{background:#222;color:#fff;border:1px solid #444;padding:6px 10px;border-radius:8px}
+button.on{background:#0ef;color:#000;font-weight:700}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="sub"></div>
+<div id="wake"><div style="font-size:3rem;color:#0ef">:)</div><button id="wakeBtn">Wake Up</button></div>
+<button id="gear">⚙️</button>
+<div id="box">
+  <input type="password" id="key" placeholder="Paste Gemini AIza... key">
+  <div class="row"><span>Battery: <b id="bl">75%</b></span><button id="chg" class="b">🔌 Unplugged</button></div>
+  <input type="range" id="bs" min="1" max="100" value="75">
+  <div class="row"><span>24/7 Mic</span><button id="mt" class="b on">ON</button></div>
+  <div class="row"><span>Cam Eye Track</span><button id="ct" class="b">OFF</button></div>
+  <div class="row" style="gap:5px"><input id="ti" placeholder="Type..."><button id="ts" class="b on">Go</button></div>
+</div>
+<video id="v" playsinline muted style="display:none"></video>
+<script>
+const c=document.getElementById("c"),x=c.getContext("2d"),sub=document.getElementById("sub");
+let key=localStorage.getItem("gk")||"",bat=75,chg=0,mood="HAPPY",tx=0,ty=0,ex=0,ey=0,blink=0,talk=0,mic=1,cam=0,rec,hist=[],lastM=0;
+const ki=document.getElementById("key"),bs=document.getElementById("bs"),bl=document.getElementById("bl"),cb=document.getElementById("chg");
+ki.value=key;ki.oninput=()=>{key=ki.value.trim();localStorage.setItem("gk",key)};
+document.getElementById("gear").onclick=()=>document.getElementById("box").classList.toggle("open");
+function updBat(){bl.textContent=bat+"%";cb.textContent=chg?"⚡ Drinking":"🔌 Unplugged";cb.classList.toggle("on",chg);mood=chg?"DRINKING":bat<10?"THIRSTY":(mood=="THIRSTY"||mood=="DRINKING")?"HAPPY":mood}
+bs.oninput=()=>{let p=bat<10;bat=+bs.value;updBat();if(!p&&bat<10&&!chg)ask("(Battery under 10%! Complain dramatically that you are thirsty for power.)")};
+cb.onclick=()=>{chg=!chg;updBat();if(chg)ask("(Charger plugged in! React happily like you are drinking electric juice.)")};
+setInterval(()=>{if(mood!="SLEEPY"&&mood!="THIRSTY"){blink=1;setTimeout(()=>blink=0,130)}},3600);
+function draw(){
+  let w=c.width=innerWidth,h=c.height=innerHeight;ex+=(tx-ex)*.12;ey+=(ty-ey)*.12;
+  let cx=w/2+ex*w*.08,cy=h*.44+ey*h*.06,sp=Math.min(w*.18,160),sz=Math.min(w*.055,44);
+  let col=mood=="THIRSTY"?"#f57":mood=="DRINKING"?"#4f9":"#0ef";
+  x.strokeStyle=x.fillStyle=x.shadowColor=col;x.shadowBlur=20;x.lineWidth=Math.max(6,sz*.22);x.lineCap="round";
+  [-1,1].forEach(s=>{let px=cx+s*sp;x.beginPath();
+    if(blink||mood=="SLEEPY"){x.moveTo(px-sz,cy);x.lineTo(px+sz,cy);x.stroke()}
+    else if(mood=="HAPPY"||mood=="EXCITED"||mood=="DRINKING"){x.arc(px,cy+sz*.3,sz*.85,3.6,5.8);x.stroke()}
+    else if(mood=="THIRSTY"){let d=sz*.6;x.moveTo(px-d,cy-d);x.lineTo(px+d,cy+d);x.moveTo(px+d,cy-d);x.lineTo(px-d,cy+d);x.stroke()}
+    else if(mood=="SHOCKED"){x.arc(px,cy,sz*1.1,0,6.3);x.stroke()}
+    else{x.arc(px,cy,sz*.75,0,6.3);x.fill()}
+  });
+  if(mood=="THIRSTY"){x.fillStyle="#3bf";x.beginPath();x.arc(cx+sp+sz*1.5,cy-sz*.4+Math.sin(Date.now()/250)*5,9,0,6.3);x.fill()}
+  let my=cy+Math.min(h*.16,125),mw=sp*.65,tb=talk?(Math.sin(Date.now()/65)*.5+.5)*24:0;
+  x.strokeStyle=col;x.beginPath();
+  if(mood=="THIRSTY"){x.moveTo(cx-mw*.7,my+8);x.quadraticCurveTo(cx,my-10,cx+mw*.7,my+8)}
+  else if(mood=="SHOCKED"){x.arc(cx,my+6,16+tb*.4,0,6.3)}
+  else if(talk&&tb>8){x.arc(cx,my-10,mw*.75,.3,2.8);x.closePath()}
+  else{x.arc(cx,my-14,mw*.8,.45,2.7)}
+  x.stroke();requestAnimationFrame(draw);
+}
+draw();
+function speak(t){
+  speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.pitch=1.18;u.rate=1.05;
+  u.onstart=()=>{talk=1;try{rec.stop()}catch(e){}};
+  u.onend=u.onerror=()=>{talk=0;if(mic)listen()};
+  speechSynthesis.speak(u);
+}
+async function ask(t){
+  if(!key){sub.textContent="Open ⚙️ and paste your Gemini API key!";return}
+  sub.textContent="...";hist.push({role:"user",parts:[{text:t}]});if(hist.length>10)hist=hist.slice(-10);
+  let sys=`You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:${bat}%, Charging:${chg}. Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].`;
+  try{
+    let r=await fetch(`https://googleapis.com{encodeURIComponent(key)}`,{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:hist})
+    });
+    let d=await r.json();if(!r.ok){sub.textContent=d?.error?.message||"API error";return}
+    let rep=d?.candidates?.[0]?.content?.parts?.[0]?.text||"[CURIOUS] Huh?";
+    hist.push({role:"model",parts:[{text:rep}]});
+    let m=rep.match(/^\[(HAPPY|EXCITED|CURIOUS|SASSY|SHOCKED|SLEEPY|THIRSTY)\]/i);
+    if(m){if(!chg&&bat>=10)mood=m[1].toUpperCase();rep=rep.replace(m[0],"").trim()}
+    sub.textContent=rep;speak(rep);
+  }catch(e){sub.textContent="Connection error"}
+}
+function listen(){
+  if(!mic||talk)return;let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  try{rec.abort()}catch(e){}
+  rec=new SR();rec.lang="en-US";
+  rec.onresult=e=>{let s=e.results[0][0].transcript.trim();if(s){sub.textContent=`"${s}"`;ask(s)}};
+  rec.onerror=rec.onend=()=>{if(mic&&!talk)setTimeout(listen,500)};
+  try{rec.start()}catch(e){}
+}
+document.getElementById("mt").onclick=function(){mic=!mic;this.textContent=mic?"ON":"OFF";this.classList.toggle("on",mic);mic?listen():rec?.stop()};
+let cs,ci,oc=document.createElement("canvas"),ox=oc.getContext("2d",{willReadFrequently:true}),pf;oc.width=80;oc.height=60;
+document.getElementById("ct").onclick=async function(){
+  if(cam){cam=0;this.textContent="OFF";this.classList.remove("on");clearInterval(ci);cs?.getTracks().forEach(t=>t.stop());tx=ty=0;return}
+  try{
+    cs=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:160},height:{ideal:120},frameRate:{ideal:10}}});
+    let v=document.getElementById("v");v.srcObject=cs;await v.play();cam=1;this.textContent="ON";this.classList.add("on");
+    ci=setInterval(()=>{if(!cam||v.readyState<2)return;ox.drawImage(v,0,0,80,60);let d=ox.getImageData(0,0,80,60).data;
+      if(pf){let sx=0,sy=0,n=0;for(let i=0;i<d.length;i+=8){if(Math.abs(d[i]-pf[i])+Math.abs(d[i+1]-pf[i+1])>55){let p=i/4;sx+=p%80;sy+=Math.floor(p/80);n++}}
+        if(n>12){tx=-((sx/n)/40-1);ty=(sy/n)/30-1;if(n>350&&Date.now()-lastM>25000&&!talk){lastM=Date.now();mood="SHOCKED";ask("(Sudden big movement seen on camera! React briefly.)")}}
+      }pf=new Uint8ClampedArray(d);
+    },200);
+  }catch(e){sub.textContent="Camera blocked in Safari"}
+};
+document.getElementById("ts").onclick=()=>{let v=document.getElementById("ti").value.trim();if(v){document.getElementById("ti").value="";ask(v)}};
+document.getElementById("wakeBtn").onclick=()=>{document.getElementById("wake").style.display="none";if(!key)document.getElementById("box").classList.add("open");speak("I'm awake!");if(mic)listen()};
+</script>
+</body>
+</html>
