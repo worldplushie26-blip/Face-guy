@@ -36,7 +36,7 @@ button.on{background:#0ef;color:#000;font-weight:700}
 <video id="v" playsinline muted style="display:none"></video>
 <script>
 const c=document.getElementById("c"),x=c.getContext("2d"),sub=document.getElementById("sub");
-let key=(localStorage.getItem("grk")||"").replace(/[^A-Za-z0-9_-]/g,""),bat=75,chg=0,mood="HAPPY",tx=0,ty=0,ex=0,ey=0,blink=0,busy=0,mic=1,cam=0,hist=[],lastM=0,st,ms,mr,ch=[],sp=0,sil;
+let key=(localStorage.getItem("grk")||"").replace(/[^A-Za-z0-9_-]/g,""),bat=75,chg=0,mood="HAPPY",tx=0,ty=0,ex=0,ey=0,blink=0,busy=0,mic=1,cam=0,hist=[],lastM=0,st,ms,mr,ch=[],sp=0,sil,lastRep="";
 const ki=document.getElementById("key"),ks=document.getElementById("ks"),bs=document.getElementById("bs"),bl=document.getElementById("bl"),cb=document.getElementById("chg");
 function showKS(){ks.textContent=key?"Saved ✓ ("+key.slice(0,7)+"...)":"Not saved"}
 ki.value=key;showKS();
@@ -69,7 +69,6 @@ function draw(){
 }
 draw();
 function ep(p){return "https:"+String.fromCharCode(47,47)+"moc.qorg.ipa".split("").reverse().join("")+"/openai/v1/"+p}
-let lastRep="";
 function done(){clearTimeout(st);busy=0;sub.textContent=lastRep||(mic?"🎤 Listening...":"")}
 function speak(t){
   lastRep=t;sub.textContent=t;
@@ -88,7 +87,7 @@ async function ask(t){
   let sys="You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:"+bat+"%, Charging:"+chg+". If an image is attached, notice the user's facial expression or action and react naturally. Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].";
   let msgs=[{role:"system",content:sys},...hist.slice(0,-1),img?{role:"user",content:[{type:"text",text:t},{type:"image_url",image_url:{url:img}}]}:{role:"user",content:t}];
   try{
-    let r=await fetch(ep("chat/completions"),{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({model:img?"qwen/qwen3.8-27b":"openai/gpt-oss-20b",reasoning_effort:"none",messages:msgs})});
+    let r=await fetch(ep("chat/completions"),{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({model:img?"qwen/qwen3.8-27b":"openai/gpt-oss-20b",reasoning_effort:"low",messages:msgs})});
     let d=await r.json();if(!r.ok){sub.textContent=d?.error?.message||("HTTP "+r.status);busy=0;return}
     let rep=d?.choices?.[0]?.message?.content||"[CURIOUS] Huh?";hist.push({role:"assistant",content:rep});
     let m=rep.match(/^\[(HAPPY|EXCITED|CURIOUS|SASSY|SHOCKED|SLEEPY|THIRSTY)\]/i);
