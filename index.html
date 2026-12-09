@@ -70,12 +70,12 @@ function draw(){
 draw();
 function doneTurn(){busy=0;if(mic)setTimeout(listen,600)}
 function speak(t){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.pitch=1.18;u.rate=1.08;u.onend=u.onerror=doneTurn;speechSynthesis.speak(u)}
-function snap(){if(!cam)return null;let sc=document.createElement("canvas");sc.width=240;sc.height=180;sc.getContext("2d").drawImage(document.getElementById("v"),0,0,240,180);return sc.toDataURL("image/jpeg",0.6)}
+function snap(){if(!cam)return null;let sc=document.createElement("canvas");sc.width=112;sc.height=84;sc.getContext("2d").drawImage(document.getElementById("v"),0,0,112,84);return sc.toDataURL("image/jpeg",0.4)}
 async function ask(t){
   key=ki.value.replace(/[^A-Za-z0-9_-]/g,"");showKS();
   if(!key){sub.textContent="Open ⚙️ and paste your Groq gsk_ key!";return}
   busy=1;try{rec.abort()}catch(e){}
-  sub.textContent="...";hist.push({role:"user",content:t});if(hist.length>8)hist=hist.slice(-8);
+  sub.textContent="...";hist.push({role:"user",content:t});if(hist.length>4)hist=hist.slice(-4);
   let img=snap();
   let sys="You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:"+bat+"%, Charging:"+chg+". If an image is attached, notice the user's facial expression, emotion, or what they are doing and react naturally. Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].";
   let msgs=[{role:"system",content:sys},...hist.slice(0,-1)];
@@ -107,7 +107,7 @@ let cs,ci,oc=document.createElement("canvas"),ox=oc.getContext("2d",{willReadFre
 document.getElementById("ct").onclick=async function(){
   if(cam){cam=0;this.textContent="OFF";this.classList.remove("on");clearInterval(ci);cs?.getTracks().forEach(t=>t.stop());tx=ty=0;return}
   try{
-    cs=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:240},height:{ideal:180},frameRate:{ideal:10}}});
+    cs=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:160},height:{ideal:120},frameRate:{ideal:10}}});
     let v=document.getElementById("v");v.srcObject=cs;await v.play();cam=1;this.textContent="ON";this.classList.add("on");
     ci=setInterval(()=>{if(!cam||v.readyState<2)return;ox.drawImage(v,0,0,80,60);let d=ox.getImageData(0,0,80,60).data;
       if(pf){let sx=0,sy=0,n=0;for(let i=0;i<d.length;i+=8){if(Math.abs(d[i]-pf[i])+Math.abs(d[i+1]-pf[i+1])>55){let p=i/4;sx+=p%80;sy+=Math.floor(p/80);n++}}
