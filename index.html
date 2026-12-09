@@ -68,14 +68,16 @@ function draw(){
   x.stroke();requestAnimationFrame(draw);
 }
 draw();
- function ep(p){return "https:"+String.fromCharCode(47,47)+"moc.qorg.ipa".split("").reverse().join("")+"/openai/v1/"+p}
-function done(){clearTimeout(st);busy=0;if(mic)sub.textContent="🎤 Listening..."}
+function ep(p){return "https:"+String.fromCharCode(47,47)+"moc.qorg.ipa".split("").reverse().join("")+"/openai/v1/"+p}
+let lastRep="";
+function done(){clearTimeout(st);busy=0;sub.textContent=lastRep||(mic?"🎤 Listening...":"")}
 function speak(t){
+  lastRep=t;sub.textContent=t;
   try{window.speechSynthesis.cancel();window.speechSynthesis.resume()}catch(e){}
-  busy=1;clearTimeout(st);st=setTimeout(done,6000);
+  busy=1;clearTimeout(st);st=setTimeout(done,Math.max(4500,t.length*75));
   let u=new SpeechSynthesisUtterance(t);u.lang="en-US";u.pitch=1.15;u.rate=1.05;
-  u.onend=u.onerror=done;
-  setTimeout(()=>{try{window.speechSynthesis.speak(u)}catch(e){done()}},80);
+  u.onend=u.onerror=()=>setTimeout(done,1200);
+  setTimeout(()=>{try{window.speechSynthesis.speak(u)}catch(e){}},80);
 }
 function snap(){if(!cam)return null;let sc=document.createElement("canvas");sc.width=112;sc.height=84;sc.getContext("2d").drawImage(document.getElementById("v"),0,0,112,84);return sc.toDataURL("image/jpeg",0.4)}
 async function ask(t){
@@ -87,12 +89,12 @@ async function ask(t){
   let msgs=[{role:"system",content:sys},...hist.slice(0,-1),img?{role:"user",content:[{type:"text",text:t},{type:"image_url",image_url:{url:img}}]}:{role:"user",content:t}];
   try{
     let r=await fetch(ep("chat/completions"),{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({model:img?"qwen/qwen3.8-27b":"openai/gpt-oss-20b",reasoning_effort:"none",messages:msgs})});
-    let d=await r.json();if(!r.ok){sub.textContent=d?.error?.message||("HTTP "+r.status);done();return}
+    let d=await r.json();if(!r.ok){sub.textContent=d?.error?.message||("HTTP "+r.status);busy=0;return}
     let rep=d?.choices?.[0]?.message?.content||"[CURIOUS] Huh?";hist.push({role:"assistant",content:rep});
     let m=rep.match(/^\[(HAPPY|EXCITED|CURIOUS|SASSY|SHOCKED|SLEEPY|THIRSTY)\]/i);
     if(m){if(!chg&&bat>=10)mood=m[1].toUpperCase();rep=rep.replace(m[0],"").trim()}
-    sub.textContent=rep;speak(rep);
-  }catch(e){sub.textContent="Err: "+(e.message||e);done()}
+    speak(rep);
+  }catch(e){sub.textContent="Err: "+(e.message||e);busy=0}
 }
 async function tr(b){
   if(!key||b.size<400){done();return}
@@ -102,17 +104,17 @@ async function tr(b){
   try{
     let r=await fetch(ep("audio/transcriptions"),{method:"POST",headers:{"Authorization":"Bearer "+key},body:fd});
     let d=await r.json();
-    if(!r.ok){sub.textContent="Whisper: "+(d?.error?.message||r.status);done();return}
+    if(!r.ok){sub.textContent="Whisper: "+(d?.error?.message||r.status);busy=0;return}
     let tx=(d?.text||"").trim();
-    tx.length>1?(sub.textContent=`"${tx}"`,ask(tx)):done();
-  }catch(e){sub.textContent="Mic net err";done()}
+    tx.length>1?(sub.textContent=`You: "${tx}"`,ask(tx)):done();
+  }catch(e){sub.textContent="Mic net err";busy=0}
 }
 async function initMic(){
   try{
     ms=await navigator.mediaDevices.getUserMedia({audio:true});
     let ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
     let an=ac.createAnalyser();an.fftSize=512;ac.createMediaStreamSource(ms).connect(an);
-    let buf=new Uint8Array(an.frequencyBinCount);sub.textContent="🎤 Listening...";
+    let buf=new Uint8Array(an.frequencyBinCount);if(!lastRep)sub.textContent="🎤 Listening...";
     setInterval(()=>{
       if(!mic||busy)return;
       an.getByteFrequencyData(buf);let vol=buf.reduce((a,b)=>a+b,0)/buf.length;
@@ -124,7 +126,7 @@ async function initMic(){
     },120);
   }catch(e){sub.textContent="Mic: "+e.message}
 }
-document.getElementById("mt").onclick=function(){mic=!mic;this.textContent=mic?"ON":"OFF";this.classList.toggle("on",mic);if(mic&&!ms)initMic();sub.textContent=mic?"🎤 Listening...":"Mic OFF"};
+document.getElementById("mt").onclick=function(){mic=!mic;this.textContent=mic?"ON":"OFF";this.classList.toggle("on",mic);if(mic&&!ms)initMic();if(!lastRep)sub.textContent=mic?"🎤 Listening...":"Mic OFF"};
 let cs,ci,oc=document.createElement("canvas"),ox=oc.getContext("2d",{willReadFrequently:true}),pf;oc.width=80;oc.height=60;
 document.getElementById("ct").onclick=async function(){
   if(cam){cam=0;this.textContent="OFF";this.classList.remove("on");clearInterval(ci);cs?.getTracks().forEach(t=>t.stop());tx=ty=0;return}
