@@ -7,16 +7,22 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none}
 body{background:#000;color:#fff;font-family:sans-serif;overflow:hidden}
-canvas{width:100vw;height:100vh;display:block}
+canvas#c{width:100vw;height:100vh;display:block}
 #sub{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);width:85vw;text-align:center;color:#9ef;font-size:1.15rem;pointer-events:none}
 #wake{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:9}
 #wakeBtn{background:#0ef;color:#000;border:0;border-radius:99px;padding:16px 38px;font-size:1.2rem;font-weight:700}
 .iconBtn{position:fixed;z-index:8;width:42px;height:42px;border-radius:50%;background:#181c20;border:1px solid #333;color:#aaa;font-size:18px}
 #gear{bottom:16px;right:16px}
 #logBtn{top:16px;left:16px}
-#log{position:fixed;top:66px;left:16px;width:270px;max-height:48vh;overflow-y:auto;background:rgba(15,18,22,.9);border:1px solid #2b323b;border-radius:14px;padding:12px;display:none;flex-direction:column;gap:8px;z-index:8;font-size:.82rem}
-#log.open{display:flex}
+#memBtn{top:16px;left:66px}
+#hudBtn{top:16px;right:16px}
+#hud{position:fixed;top:66px;right:16px;width:200px;height:150px;border:1px solid #0ef;border-radius:12px;overflow:hidden;display:none;z-index:8;background:#080c10}
+#hud.open{display:block}
+#hudC{width:100%;height:100%;display:block}
+.panel{position:fixed;top:66px;left:16px;width:270px;max-height:46vh;overflow-y:auto;background:rgba(15,18,22,.92);border:1px solid #2b323b;border-radius:14px;padding:12px;display:none;flex-direction:column;gap:8px;z-index:8;font-size:.82rem}
+.panel.open{display:flex}
 .uMsg{color:#9ef}.bMsg{color:#fff}
+.mItem{display:flex;justify-content:space-between;align-items:center;background:#1a2028;padding:6px 8px;border-radius:8px;color:#cfe}
 #box{position:fixed;bottom:68px;right:16px;width:300px;background:#111;border:1px solid #333;border-radius:14px;padding:14px;display:none;flex-direction:column;gap:10px;z-index:8;font-size:.85rem}
 #box.open{display:flex}
 input{background:#222;border:1px solid #444;color:#fff;padding:8px;border-radius:8px;width:100%}
@@ -28,8 +34,9 @@ button.on{background:#0ef;color:#000;font-weight:700}
 <body>
 <canvas id="c"></canvas><div id="sub"></div>
 <div id="wake"><div style="font-size:3rem;color:#0ef">:)</div><button id="wakeBtn">Wake Up</button></div>
-<button id="logBtn" class="iconBtn">💬</button>
-<div id="log"></div>
+<button id="logBtn" class="iconBtn">💬</button><div id="log" class="panel"></div>
+<button id="memBtn" class="iconBtn">🧠</button><div id="mem" class="panel"></div>
+<button id="hudBtn" class="iconBtn">👁️</button><div id="hud"><canvas id="hudC" width="160" height="120"></canvas></div>
 <button id="gear" class="iconBtn">⚙️</button>
 <div id="box">
   <div class="row"><span style="color:#8ab">Groq Key</span><span id="ks" style="color:#4f9"></span></div>
@@ -42,14 +49,21 @@ button.on{background:#0ef;color:#000;font-weight:700}
 </div>
 <video id="v" playsinline muted style="display:none"></video>
 <script>
-const c=document.getElementById("c"),x=c.getContext("2d"),sub=document.getElementById("sub"),logEl=document.getElementById("log");
-let key=(localStorage.getItem("grk")||"").replace(/[^A-Za-z0-9_-]/g,""),bat=75,chg=0,mood="HAPPY",tx=0,ty=0,ex=0,ey=0,blink=0,busy=0,mic=1,cam=0,hist=[],lastM=0,st,ms,mr,ch=[],sp=0,sil,lastRep="";
+const c=document.getElementById("c"),x=c.getContext("2d"),sub=document.getElementById("sub"),logEl=document.getElementById("log"),memEl=document.getElementById("mem"),hc=document.getElementById("hudC"),hx=hc.getContext("2d");
+let key=(localStorage.getItem("grk")||"").replace(/[^A-Za-z0-9_-]/g,""),bat=75,chg=0,mood="HAPPY",tx=0,ty=0,ex=0,ey=0,blink=0,busy=0,mic=1,cam=0,hist=[],lastM=0,st,ms,mr,ch=[],sp=0,sil,lastRep="",objLabel="unknown",mems=JSON.parse(localStorage.getItem("mems")||"[]");
 const ki=document.getElementById("key"),ks=document.getElementById("ks"),bs=document.getElementById("bs"),bl=document.getElementById("bl"),cb=document.getElementById("chg");
 function showKS(){ks.textContent=key?"Saved ✓ ("+key.slice(0,7)+"...)":"Not saved"}
 ki.value=key;showKS();
 ki.oninput=()=>{key=ki.value.replace(/[^A-Za-z0-9_-]/g,"");localStorage.setItem("grk",key);showKS()};
 document.getElementById("gear").onclick=()=>document.getElementById("box").classList.toggle("open");
-document.getElementById("logBtn").onclick=()=>logEl.classList.toggle("open");
+document.getElementById("logBtn").onclick=()=>{memEl.classList.remove("open");logEl.classList.toggle("open")};
+document.getElementById("memBtn").onclick=()=>{logEl.classList.remove("open");memEl.classList.toggle("open")};
+document.getElementById("hudBtn").onclick=()=>document.getElementById("hud").classList.toggle("open");
+function renderMem(){
+  memEl.innerHTML='<div class="row" style="color:#8ab"><b>Learned Memory</b><button class="b" onclick="mems=[];saveMem()">Clear</button></div>'+(mems.length?mems.map((m,i)=>`<div class="mItem"><span>${m}</span><button class="b" style="padding:2px 6px" onclick="mems.splice(${i},1);saveMem()">×</button></div>`).join(""):'<div style="color:#678">Nothing learned yet—tell me something!</div>');
+}
+function saveMem(){localStorage.setItem("mems",JSON.stringify(mems));renderMem()}
+renderMem();
 function addLog(who,txt){let d=document.createElement("div");d.className=who=="You"?"uMsg":"bMsg";d.textContent=who+": "+txt;logEl.appendChild(d);if(logEl.children.length>20)logEl.firstChild.remove();logEl.scrollTop=logEl.scrollHeight}
 function updBat(){bl.textContent=bat+"%";cb.textContent=chg?"⚡ Drinking":"🔌 Unplugged";cb.classList.toggle("on",chg);mood=chg?"DRINKING":bat<10?"THIRSTY":(mood=="THIRSTY"||mood=="DRINKING")?"HAPPY":mood}
 bs.oninput=()=>{let p=bat<10;bat=+bs.value;updBat();if(!p&&bat<10&&!chg)ask("(Battery under 10%! Complain dramatically that you are thirsty for power.)")};
@@ -91,15 +105,17 @@ function snap(){if(!cam)return null;let sc=document.createElement("canvas");sc.w
 async function ask(t){
   key=ki.value.replace(/[^A-Za-z0-9_-]/g,"");showKS();
   if(!key){sub.textContent="Open ⚙️ and paste Groq key!";return}
-  if(!t.startsWith("("))addLog("You",t);
+  if(!t.startsWith("(")){addLog("You",t);let w=t.match(/say\s+["']?(\w+)|is a\s+(\w+)/i);if(w)objLabel=(w[1]||w[2])||"unknown"}
   busy=1;sub.textContent="...";hist.push({role:"user",content:t});if(hist.length>4)hist=hist.slice(-4);
-  let img=cam&&(/look|see|face|emotion|mood|what|camera|movement/i.test(t))?snap():null;
-  let sys="You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:"+bat+"%, Charging:"+chg+". If an image is attached, notice the user's facial expression or action and react naturally. Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].";
+  let img=cam&&(/look|see|face|emotion|mood|what|camera|movement|hold|object|this/i.test(t)||mems.length)?snap():null;
+  let sys="You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:"+bat+"%, Charging:"+chg+". Learned memories: "+(mems.join("; ")||"none")+". If the user teaches you a fact, name, preference, or rule, output {MEM:short fact/rule} to save it permanently! If an image is attached, label the main object in 1-2 words inside {OBJ:name} (use {OBJ:unknown} if unclear) and obey any learned rules. Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].";
   let msgs=[{role:"system",content:sys},...hist.slice(0,-1),img?{role:"user",content:[{type:"text",text:t},{type:"image_url",image_url:{url:img}}]}:{role:"user",content:t}];
   try{
     let r=await fetch(ep("chat/completions"),{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({model:img?"qwen/qwen3.8-27b":"openai/gpt-oss-20b",reasoning_effort:"low",messages:msgs})});
     let d=await r.json();if(!r.ok){sub.textContent=d?.error?.message||("HTTP "+r.status);busy=0;return}
     let rep=d?.choices?.[0]?.message?.content||"[CURIOUS] Huh?";hist.push({role:"assistant",content:rep});
+    let mm=rep.match(/\{MEM:([^}]+)\}/i);if(mm){let f=mm[1].trim();if(f&&!mems.includes(f)){mems.push(f);if(mems.length>15)mems.shift();saveMem()}rep=rep.replace(mm[0],"").trim()}
+    let om=rep.match(/\{OBJ:([^}]+)\}/i);if(om){let nm=om[1].trim();objLabel=(!nm||nm=="NaN"||nm=="null")?"unknown":nm;rep=rep.replace(om[0],"").trim()}
     let m=rep.match(/^\[(HAPPY|EXCITED|CURIOUS|SASSY|SHOCKED|SLEEPY|THIRSTY)\]/i);
     if(m){if(!chg&&bat>=10)mood=m[1].toUpperCase();rep=rep.replace(m[0],"").trim()}
     speak(rep);
@@ -114,8 +130,7 @@ async function tr(b){
     let r=await fetch(ep("audio/transcriptions"),{method:"POST",headers:{"Authorization":"Bearer "+key},body:fd});
     let d=await r.json();
     if(!r.ok){sub.textContent="Whisper: "+(d?.error?.message||r.status);busy=0;return}
-    let tx=(d?.text||"").trim();
-    tx.length>1?(sub.textContent=`You: "${tx}"`,ask(tx)):done();
+    let tx=(d?.text||"").trim();tx.length>1?ask(tx):done();
   }catch(e){sub.textContent="Mic net err";busy=0}
 }
 async function initMic(){
@@ -141,10 +156,11 @@ document.getElementById("ct").onclick=async function(){
   if(cam){cam=0;this.textContent="OFF";this.classList.remove("on");clearInterval(ci);cs?.getTracks().forEach(t=>t.stop());tx=ty=0;return}
   try{
     cs=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:160},height:{ideal:120},frameRate:{ideal:10}}});
-    let v=document.getElementById("v");v.srcObject=cs;await v.play();cam=1;this.textContent="ON";this.classList.add("on");
+    let v=document.getElementById("v");v.srcObject=cs;await v.play();cam=1;this.textContent="ON";this.classList.add("on");document.getElementById("hud").classList.add("open");
     ci=setInterval(()=>{if(!cam||v.readyState<2)return;ox.drawImage(v,0,0,80,60);let d=ox.getImageData(0,0,80,60).data;
-      if(pf){let sx=0,sy=0,n=0;for(let i=0;i<d.length;i+=8){if(Math.abs(d[i]-pf[i])+Math.abs(d[i+1]-pf[i+1])>55){let p=i/4;sx+=p%80;sy+=Math.floor(p/80);n++}}
-        if(n>12){tx=-((sx/n)/40-1);ty=(sy/n)/30-1;if(n>350&&Date.now()-lastM>25000&&!busy){lastM=Date.now();mood="SHOCKED";ask("(You just noticed a sudden movement on camera! Look at the image and comment on what you see.)")}}
+      hx.save();hx.scale(-1,1);hx.drawImage(v,-160,0,160,120);hx.restore();
+      if(pf){let sx=0,sy=0,n=0,x0=80,y0=60,x1=0,y1=0;for(let i=0;i<d.length;i+=8){if(Math.abs(d[i]-pf[i])+Math.abs(d[i+1]-pf[i+1])>50){let p=i/4,px=p%80,py=Math.floor(p/80);sx+=px;sy+=py;n++;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py}}
+        if(n>10){tx=-((sx/n)/40-1);ty=(sy/n)/30-1;let bx=(80-x1)*2,by=y0*2,bw=Math.max(24,(x1-x0)*2),bh=Math.max(24,(y1-y0)*2);hx.strokeStyle="#0f8";hx.lineWidth=2;hx.strokeRect(bx,by,bw,bh);hx.fillStyle="#0f8";hx.font="bold 11px sans-serif";hx.fillText(objLabel||"unknown",bx,Math.min(116,by+bh+12));if(n>350&&Date.now()-lastM>25000&&!busy){lastM=Date.now();mood="SHOCKED";ask("(You just noticed a sudden movement on camera! Look at the image and react.)")}}
       }pf=new Uint8ClampedArray(d);
     },200);
   }catch(e){sub.textContent="Cam blocked"}
