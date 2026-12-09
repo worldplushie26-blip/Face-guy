@@ -25,6 +25,7 @@ button.on{background:#0ef;color:#000;font-weight:700}
 <div id="wake"><div style="font-size:3rem;color:#0ef">:)</div><button id="wakeBtn">Wake Up</button></div>
 <button id="gear">⚙️</button>
 <div id="box">
+  <div class="row"><span style="color:#8ab">Gemini API Key</span><span id="ks" style="color:#4f9"></span></div>
   <input type="password" id="key" placeholder="Paste Gemini AIza... key">
   <div class="row"><span>Battery: <b id="bl">75%</b></span><button id="chg" class="b">🔌 Unplugged</button></div>
   <input type="range" id="bs" min="1" max="100" value="75">
@@ -35,9 +36,11 @@ button.on{background:#0ef;color:#000;font-weight:700}
 <video id="v" playsinline muted style="display:none"></video>
 <script>
 const c=document.getElementById("c"),x=c.getContext("2d"),sub=document.getElementById("sub");
-let key=(localStorage.getItem("gk")||"").replace(/\s+/g,""),bat=75,chg=0,mood="HAPPY",tx=0,ty=0,ex=0,ey=0,blink=0,talk=0,mic=1,cam=0,rec,hist=[],lastM=0;
-const ki=document.getElementById("key"),bs=document.getElementById("bs"),bl=document.getElementById("bl"),cb=document.getElementById("chg");
-ki.value=key;ki.oninput=()=>{key=ki.value.replace(/\s+/g,"");localStorage.setItem("gk",key)};
+let key=(localStorage.getItem("gk")||"").replace(/[^A-Za-z0-9_-]/g,""),bat=75,chg=0,mood="HAPPY",tx=0,ty=0,ex=0,ey=0,blink=0,busy=0,mic=1,cam=0,rec,hist=[],lastM=0;
+const ki=document.getElementById("key"),ks=document.getElementById("ks"),bs=document.getElementById("bs"),bl=document.getElementById("bl"),cb=document.getElementById("chg");
+function showKS(){ks.textContent=key?"Saved ✓ ("+key.slice(0,6)+"...)":"Not saved"}
+ki.value=key;showKS();
+ki.oninput=()=>{key=ki.value.replace(/[^A-Za-z0-9_-]/g,"");localStorage.setItem("gk",key);showKS()};
 document.getElementById("gear").onclick=()=>document.getElementById("box").classList.toggle("open");
 function updBat(){bl.textContent=bat+"%";cb.textContent=chg?"⚡ Drinking":"🔌 Unplugged";cb.classList.toggle("on",chg);mood=chg?"DRINKING":bat<10?"THIRSTY":(mood=="THIRSTY"||mood=="DRINKING")?"HAPPY":mood}
 bs.oninput=()=>{let p=bat<10;bat=+bs.value;updBat();if(!p&&bat<10&&!chg)ask("(Battery under 10%! Complain dramatically that you are thirsty for power.)")};
@@ -56,33 +59,36 @@ function draw(){
     else{x.arc(px,cy,sz*.75,0,6.3);x.fill()}
   });
   if(mood=="THIRSTY"){x.fillStyle="#3bf";x.beginPath();x.arc(cx+sp+sz*1.5,cy-sz*.4+Math.sin(Date.now()/250)*5,9,0,6.3);x.fill()}
-  let my=cy+Math.min(h*.16,125),mw=sp*.65,tb=talk?(Math.sin(Date.now()/65)*.5+.5)*24:0;
+  let my=cy+Math.min(h*.16,125),mw=sp*.65,tb=busy?(Math.sin(Date.now()/65)*.5+.5)*24:0;
   x.strokeStyle=col;x.beginPath();
   if(mood=="THIRSTY"){x.moveTo(cx-mw*.7,my+8);x.quadraticCurveTo(cx,my-10,cx+mw*.7,my+8)}
   else if(mood=="SHOCKED"){x.arc(cx,my+6,16+tb*.4,0,6.3)}
-  else if(talk&&tb>8){x.arc(cx,my-10,mw*.75,.3,2.8);x.closePath()}
+  else if(busy&&tb>8){x.arc(cx,my-10,mw*.75,.3,2.8);x.closePath()}
   else{x.arc(cx,my-14,mw*.8,.45,2.7)}
   x.stroke();requestAnimationFrame(draw);
 }
 draw();
+function doneTurn(){busy=0;if(mic)setTimeout(listen,600)}
 function speak(t){
-  speechSynthesis.cancel();talk=1;try{rec.stop()}catch(e){}
-  let u=new SpeechSynthesisUtterance(t);u.pitch=1.18;u.rate=1.05;
-  u.onend=u.onerror=()=>{talk=0;if(mic)setTimeout(listen,900)};
+  speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.pitch=1.18;u.rate=1.05;
+  u.onend=u.onerror=doneTurn;
   speechSynthesis.speak(u);
 }
 async function ask(t){
-  key=ki.value.replace(/[^A-Za-z0-9_-]/g,"");
+  key=ki.value.replace(/[^A-Za-z0-9_-]/g,"");showKS();
   if(!key){sub.textContent="Open ⚙️ and paste your Gemini API key!";return}
+  busy=1;try{rec.abort()}catch(e){}
   sub.textContent="...";hist.push({role:"user",parts:[{text:t}]});if(hist.length>10)hist=hist.slice(-10);
   let sys="You are a witty, sassy minimalist :) robot face on an iPad. Reply in 1-2 short punchy sentences. Battery:"+bat+"%, Charging:"+chg+". Start EVERY reply with [HAPPY], [EXCITED], [CURIOUS], [SASSY], [SHOCKED], [SLEEPY], or [THIRSTY].";
   let models=["gemini-3.5-flash-lite","gemini-3-flash-preview","gemini-2.5-flash-lite"];
-  let lastErr="Unknown error";
+  let lastErr="Unknown";
   for(let mod of models){
     try{
-      let u=new URL("https://googleapis.com"+mod+":generateContent");
-      u.searchParams.set("key",key);
-      let r=await fetch(u.toString(),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system_instruction:{parts:[{text:sys}]},contents:hist})});
+      let r=await fetch("https://googleapis.com"+mod+":generateContent",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","x-goog-api-key":key},
+        body:JSON.stringify({system_instruction:{parts:[{text:sys}]},contents:hist})
+      });
       let d=await r.json();
       if(!r.ok){lastErr=d?.error?.message||("HTTP "+r.status);continue}
       let rep=d?.candidates?.[0]?.content?.parts?.[0]?.text||"[CURIOUS] Huh?";
@@ -92,14 +98,14 @@ async function ask(t){
       sub.textContent=rep;speak(rep);return;
     }catch(e){lastErr=e.message||String(e)}
   }
-  sub.textContent="API Error: "+lastErr;
+  sub.textContent="Err: "+lastErr;doneTurn();
 }
 function listen(){
-  if(!mic||talk)return;let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  if(!mic||busy)return;let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
   try{rec.abort()}catch(e){}
   rec=new SR();rec.lang="en-US";
   rec.onresult=e=>{let s=e.results[0][0].transcript.trim();if(s){sub.textContent=`"${s}"`;ask(s)}};
-  rec.onerror=rec.onend=()=>{if(mic&&!talk)setTimeout(listen,700)};
+  rec.onerror=rec.onend=()=>{if(mic&&!busy)setTimeout(listen,600)};
   try{rec.start()}catch(e){}
 }
 document.getElementById("mt").onclick=function(){mic=!mic;this.textContent=mic?"ON":"OFF";this.classList.toggle("on",mic);mic?listen():rec?.stop()};
@@ -111,13 +117,14 @@ document.getElementById("ct").onclick=async function(){
     let v=document.getElementById("v");v.srcObject=cs;await v.play();cam=1;this.textContent="ON";this.classList.add("on");
     ci=setInterval(()=>{if(!cam||v.readyState<2)return;ox.drawImage(v,0,0,80,60);let d=ox.getImageData(0,0,80,60).data;
       if(pf){let sx=0,sy=0,n=0;for(let i=0;i<d.length;i+=8){if(Math.abs(d[i]-pf[i])+Math.abs(d[i+1]-pf[i+1])>55){let p=i/4;sx+=p%80;sy+=Math.floor(p/80);n++}}
-        if(n>12){tx=-((sx/n)/40-1);ty=(sy/n)/30-1;if(n>350&&Date.now()-lastM>25000&&!talk){lastM=Date.now();mood="SHOCKED";ask("(Sudden big movement seen on camera! React briefly.)")}}
+        if(n>12){tx=-((sx/n)/40-1);ty=(sy/n)/30-1;if(n>350&&Date.now()-lastM>25000&&!busy){lastM=Date.now();mood="SHOCKED";ask("(Sudden big movement seen on camera! React briefly.)")}}
       }pf=new Uint8ClampedArray(d);
     },200);
   }catch(e){sub.textContent="Camera blocked in Safari"}
 };
 document.getElementById("ts").onclick=()=>{let v=document.getElementById("ti").value.trim();if(v){document.getElementById("ti").value="";ask(v)}};
-document.getElementById("wakeBtn").onclick=()=>{document.getElementById("wake").style.display="none";if(!key)document.getElementById("box").classList.add("open");speak("I'm awake!")};
+document.getElementById("wakeBtn").onclick=()=>{document.getElementById("wake").style.display="none";if(!key)document.getElementById("box").classList.add("open");busy=1;speak("I'm awake!")};
 </script>
 </body>
 </html>
+hey upd 3 idk
